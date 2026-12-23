@@ -1,105 +1,49 @@
-from pathlib import Path
+"""
+Step 14-15: daily annualised roll yield for every commodity.
+
+    roll_yield = (F1 / F2 - 1) * (365 / days_between_expiries)
+
+Step 15 update (Dec 2026): the denominator now uses the ACTUAL days between the
+1st and 2nd contracts' expiries (src/data.py, exchange calendar checked against
+Bloomberg's LAST_TRADEABLE_DT), instead of a flat 30 days for energy/metals and
+60 for agriculturals. The flat version was badly wrong for gold (61 days),
+silver and copper (62-91 days) and sugar (up to 152 days). Because the strategy
+RANKS commodities, those errors moved names in and out of the top/bottom three.
+
+The manual WTI check in step_14_note.txt still holds: on 2005-01-04 the calendar
+gives 31 days between CL1 and CL2 (Feb vs Mar 2005 contracts), so the value is
+(43.91 / 44.08 - 1) * 365 / 31 = -4.54% instead of -4.69% with the flat 30.
+"""
 import pandas as pd
 
-DATA_DIR = Path("data/processed")
+from carry_signal import carry
+from config import DATA_PROCESSED
+from data import load_panels
 
-PANEL_1_PATH = DATA_DIR / "contract_panel_1_clean.csv"
-PANEL_2_PATH = DATA_DIR / "contract_panel_2_clean.csv"
-
-OUTPUT_PATH = DATA_DIR / "daily_roll_yield.csv"
-QC_OUTPUT_PATH = DATA_DIR / "daily_roll_yield_summary.csv"
-
-# Version 1 assumption:
-# monthly-cycle energy and metals = 30 days between Contract 1 and Contract 2
-# wider-cycle agriculture contracts = 60 days between Contract 1 and Contract 2
-DAYS_BETWEEN_CONTRACTS = {
-    "CO": 30,  # Brent crude
-    "CL": 30,  # WTI crude
-    "HO": 30,  # Heating oil
-    "NG": 30,  # Natural gas
-    "GC": 30,  # Gold
-    "SI": 30,  # Silver
-    "HG": 30,  # Copper
-    "C": 60,   # Corn
-    "W": 60,   # Wheat
-    "S": 60,   # Soybeans
-    "SB": 60,  # Sugar
-    "KC": 60,  # Coffee
-}
-
-COMMODITIES = [
-    "CO",
-    "KC",
-    "HG",
-    "C",
-    "CL",
-    "GC",
-    "HO",
-    "NG",
-    "SI",
-    "S",
-    "SB",
-    "W",
-]
+OUTPUT_PATH = DATA_PROCESSED / "daily_roll_yield.csv"
+QC_OUTPUT_PATH = DATA_PROCESSED / "daily_roll_yield_summary.csv"
 
 
-def load_panel(file_path):
-    """Load one cleaned panel and use Date as its index."""
-    df = pd.read_csv(file_path, parse_dates=["Date"])
-    df = df.sort_values("Date").set_index("Date")
-    return df
-
-
-def calculate_roll_yield(panel_1, panel_2):
-    """
-    Calculate annualized roll yield for each commodity.
-
-    Formula:
-    (F1 / F2 - 1) * (365 / days_between_contracts)
-    """
-    roll_yield = pd.DataFrame(index=panel_1.index)
-
-    for ticker in COMMODITIES:
-        front_column = f"{ticker}1"
-        next_column = f"{ticker}2"
-
-        days = DAYS_BETWEEN_CONTRACTS[ticker]
-
-        roll_yield[ticker] = (
-            (panel_1[front_column] / panel_2[next_column] - 1)
-            * (365 / days)
-        )
-
-    return roll_yield
-
-
-def create_summary(roll_yield):
-    """Create basic quality-control statistics for every roll-yield series."""
-    summary = pd.DataFrame({
+def create_summary(roll_yield, days):
+    return pd.DataFrame({
         "observations": roll_yield.count(),
         "missing_values": roll_yield.isna().sum(),
+        "median_days_between_contracts": days.median(),
         "mean_annualized_roll_yield": roll_yield.mean(),
         "median_annualized_roll_yield": roll_yield.median(),
         "min_annualized_roll_yield": roll_yield.min(),
         "max_annualized_roll_yield": roll_yield.max(),
     })
 
+
+def main():
+    c12, _, d12, _ = carry(load_panels())
+    c12.reset_index().to_csv(OUTPUT_PATH, index=False)
+    summary = create_summary(c12, d12)
+    summary.to_csv(QC_OUTPUT_PATH)
     return summary
 
 
 if __name__ == "__main__":
-    panel_1 = load_panel(PANEL_1_PATH)
-    panel_2 = load_panel(PANEL_2_PATH)
-
-    roll_yield = calculate_roll_yield(panel_1, panel_2)
-
-    roll_yield.reset_index().to_csv(OUTPUT_PATH, index=False)
-
-    summary = create_summary(roll_yield)
-    summary.to_csv(QC_OUTPUT_PATH)
-
-    print("\n--- Daily Roll Yield Summary ---")
-    print(summary.round(4))
-
-    print(f"\nSaved daily roll-yield panel: {OUTPUT_PATH}")
-    print(f"Saved quality-control summary: {QC_OUTPUT_PATH}")
+    print(main().round(4))
+    print(f"\nSaved {OUTPUT_PATH} and {QC_OUTPUT_PATH}")
