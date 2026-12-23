@@ -1,0 +1,4 @@
+episode,carry_strategy_return,carry_max_drawdown_in_window,equal_weight_long_return,long_going_in,short_going_in
+GFC: Oct-Dec 2008,0.041804849570883595,-0.06476929653990093,-0.2949398066189556,"WTI crude, Silver, Copper","Brent crude, Natural gas, Sugar"
+COVID / negative WTI: Mar-Apr 2020,-0.20860942647359426,-0.22952642803568712,-0.2133489761790267,"Brent crude, Heating oil, Sugar","Natural gas, Soybeans, Coffee"
+Ukraine energy shock: Feb-Jun 2022,0.06225157178894003,-0.07452410371687501,0.1431076218957099,"WTI crude, Brent crude, Natural gas","Silver, Wheat, Soybeans"
