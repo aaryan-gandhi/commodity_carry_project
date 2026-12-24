@@ -220,7 +220,10 @@ To confirm with the team and Richard. Record the outcome in the decisions log.
 │   └── calculate_roll_yield.py  # original step 14 script (superseded by run_all.py)
 ├── docs/
 │   ├── strategy_report.md    # full report (steps 41-43)
-│   └── decisions_log.md      # step 44
+│   ├── decisions_log.md      # step 44
+│   ├── richard_qa_prep.md    # answers to his 23 Oct questions + likely follow-ups
+│   ├── plain_english_explainer.md  # no-jargon version + LinkedIn draft
+│   └── slide_plan.md         # step 42
 └── output/
     ├── figures/              # fig01-fig12
     └── tables/               # numbered CSVs referenced in the report
