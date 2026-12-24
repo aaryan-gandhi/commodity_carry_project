@@ -6,6 +6,29 @@ FINMA Markets Capstone · Aaryan Gandhi, Serena Chui, Cathy Zou · Mentor: Richa
 
 This is a **harvesting strategy, not a predictive one**. We are not forecasting commodity prices. We are testing whether a known risk premium exists in our sample, and whether the futures curve tells us where it is largest.
 
+## Status (24 Dec 2026): backtest complete
+
+All 44 build-guide steps are done except step 9 (optional collateral rate) and step 10 (BCOM benchmark, which needs a terminal). The full write-up is in **[docs/strategy_report.md](docs/strategy_report.md)**, and every judgment call is in **[docs/decisions_log.md](docs/decisions_log.md)**.
+
+| | Carry (after costs) | Equal-weight long-only | Trend (12m momentum) |
+|---|---|---|---|
+| Annual return, Apr 2005 – Sep 2026 | 1.8% | 3.5% | 4.2% |
+| Volatility | 11.2% | 17.4% | 11.5% |
+| Sharpe | 0.16 | 0.20 | 0.37 |
+| Sharpe before 2014 / after | **1.01 / −0.32** | 0.18 / 0.22 | 0.38 / 0.36 |
+
+**Hypotheses:** H1 (positive return after costs): supported before 2014 only. H2 (return from roll, not spot): the roll earned +11.8% a year, but price moves took back 8.4%, so curves were mostly a forecast. H3 (wider gap pays more): not supported. H4 (losses in high-vol regimes): reversed. Carry was paid when risk was visible and lost in calm markets hit by surprise shocks.
+
+![Equity curves](output/figures/fig03_equity_curves.png)
+
+**Rebuild everything** (about 30 seconds):
+
+```bash
+python data/processed/data_loader.py   # raw CSVs -> panels (only needed if raw data changes)
+python src/clean_panels.py             # missing-data policy (step 13)
+python src/run_all.py                  # steps 14-37: tables in output/tables, charts in output/figures
+```
+
 ---
 
 ## 1. Thesis
@@ -51,7 +74,7 @@ These were set **before** running the backtest. Each result in the report is pre
 
 ## 3. Strategy specification (frozen)
 
-Frozen on: **YYYY-MM-DD** (fill in on commit). Any change after this date is recorded in the decisions log with a reason.
+Frozen on: **19 Oct 2026** (commit `ae1cf3a`), before any backtest was run. Any change after this date is recorded in the decisions log with a reason.
 
 | Component | Setting | Reason |
 |---|---|---|
@@ -168,12 +191,9 @@ Expiry also creates operational risks. Futures contracts may require physical de
 
 To confirm with the team and Richard. Record the outcome in the decisions log.
 
-- [ ] **Seasonality handling.** Option A: keep raw front-spread carry and flag seasonality as a limitation. Option B: for seasonal names, use deseasonalised carry, i.e. current carry minus its trailing average for the same calendar month (feasible with gen1–gen3 data). Option C: use a 12-month spread (needs deeper contracts pulled). The chosen option is the primary spec; the others are reported as robustness checks.
-
-adjust carry according to seasonality changes/shortage or excess supply and demand.
-
-- [ ] **Out-of-sample hold-out.** Whether to reserve 2020 onwards as an untouched test period. Parameters are already fixed a priori, so this is an extra safeguard rather than essential.
-
+- [x] **Seasonality handling.** Resolved: kept raw carry as the primary signal (the spec was frozen before results). The seasonally adjusted version is reported as a robustness check: Sharpe 0.12 vs 0.16 for the base case. Decisions log #18.
+- [x] **Out-of-sample hold-out.** Resolved: no separate hold-out. Parameters were fixed in advance and all 16 variants are reported; 2020–26 is shown as its own sub-period (Sharpe −0.28). Decisions log #20.
+- [x] **Residual / cost-of-carry signal (from the v2 draft and Richard's 23 Oct feedback).** Tested as a variant: carry relative to the commodity's own 5-year average. Sharpe −0.08. The interest rate cancels out of a cross-sectional ranking, and the "structural" part of carry turned out to carry information. Decisions log #19.
 
 ---
 
@@ -182,24 +202,28 @@ adjust carry according to seasonality changes/shortage or excess supply and dema
 ```
 ├── README.md
 ├── requirements.txt
-├── .gitignore
 ├── config/
-│   ├── universe.csv      # 12 commodities: tickers, held generic, cost_bps, contract_months
-│   └── fixes.csv         # data-quality decisions (audit trail)
+│   └── universe.csv          # 12 commodities: tickers, held generic, cost_bps, contract_months
 ├── data/
-│   ├── raw/              # Bloomberg exports — NOT tracked
-│   └── processed/        # cleaned panels — tracked
+│   ├── raw/                  # Bloomberg exports (one CSV per commodity + expiry snapshot)
+│   └── processed/            # aligned + cleaned panels, daily roll yield; data_loader.py, sanity_check.py
 ├── src/
-│   ├── make_synthetic.py # synthetic 12-commodity panel with injected faults
-│   ├── audit.py          # data-quality checks → output/tables/audit_issues.csv
-│   ├── load.py
-│   ├── signal.py
-│   ├── portfolio.py
-│   └── backtest.py
-├── notebooks/            # 01_data_audit.ipynb, ...
+│   ├── config.py             # every strategy parameter, with the reason for each
+│   ├── data.py               # expiry calendar, roll dates, roll-corrected returns (steps 15, 26-27)
+│   ├── carry_signal.py       # carry, seasonal / residual variants, ranking (steps 14, 16, 18-20)
+│   ├── portfolio.py          # inverse-vol, balance, vol target, leverage cap (steps 21-24)
+│   ├── backtest.py           # daily engine with look-ahead guard and costs; benchmarks (25-30, 37)
+│   ├── analysis.py           # stats, H1-H4 tests, sub-periods, sensitivity, stress (31-36)
+│   ├── plots.py              # chart set
+│   ├── run_all.py            # rebuilds every table and chart
+│   ├── clean_panels.py       # step 13 missing-data policy
+│   └── calculate_roll_yield.py  # original step 14 script (superseded by run_all.py)
+├── docs/
+│   ├── strategy_report.md    # full report (steps 41-43)
+│   └── decisions_log.md      # step 44
 └── output/
-    ├── figures/
-    └── tables/
+    ├── figures/              # fig01-fig12
+    └── tables/               # numbered CSVs referenced in the report
 ```
 
 ## 10. Setup
@@ -210,7 +234,7 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-Until the Bloomberg pull is complete, run `python src/make_synthetic.py` to generate a panel with the same schema as the real data. Swapping to real data is a single filename change.
+Then run the three commands in the Status section at the top.
 
 ## 11. Conventions
 
